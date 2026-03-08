@@ -1,0 +1,350 @@
+{
+  "info": {
+    "name": "Database Schema Comparator API",
+    "description": "API for comparing PostgreSQL database schemas between Development and UAT environments",
+    "schema": "https://schema.getpostman.com/json/collection/v2.1.0/collection.json",
+    "_exporter_id": "database-schema-comparator"
+  },
+  "variable": [
+    {
+      "key": "baseUrl",
+      "value": "http://localhost:3000",
+      "type": "string"
+    }
+  ],
+  "item": [
+    {
+      "name": "Health Check",
+      "event": [
+        {
+          "listen": "test",
+          "script": {
+            "exec": [
+              "pm.test(\"Status code is 200\", function () {",
+              "    pm.response.to.have.status(200);",
+              "});",
+              "",
+              "pm.test(\"Response has success field\", function () {",
+              "    var jsonData = pm.response.json();",
+              "    pm.expect(jsonData.success).to.eql(true);",
+              "});",
+              "",
+              "pm.test(\"Both databases are connected\", function () {",
+              "    var jsonData = pm.response.json();",
+              "    pm.expect(jsonData.databases.dev).to.eql('Connected');",
+              "    pm.expect(jsonData.databases.uat).to.eql('Connected');",
+              "});"
+            ],
+            "type": "text/javascript"
+          }
+        }
+      ],
+      "request": {
+        "method": "GET",
+        "header": [],
+        "url": {
+          "raw": "{{baseUrl}}/api/health",
+          "host": ["{{baseUrl}}"],
+          "path": ["api", "health"]
+        },
+        "description": "Check if the API server is running and databases are connected"
+      },
+      "response": [
+        {
+          "name": "Success",
+          "originalRequest": {
+            "method": "GET",
+            "header": [],
+            "url": {
+              "raw": "{{baseUrl}}/api/health",
+              "host": ["{{baseUrl}}"],
+              "path": ["api", "health"]
+            }
+          },
+          "status": "OK",
+          "code": 200,
+          "_postman_previewlanguage": "json",
+          "header": [
+            {
+              "key": "Content-Type",
+              "value": "application/json"
+            }
+          ],
+          "body": "{\n  \"success\": true,\n  \"message\": \"Server is running\",\n  \"databases\": {\n    \"dev\": \"Connected\",\n    \"uat\": \"Connected\"\n  },\n  \"timestamp\": \"2026-03-08T10:30:00.000Z\"\n}"
+        }
+      ]
+    },
+    {
+      "name": "Compare Single Table",
+      "event": [
+        {
+          "listen": "test",
+          "script": {
+            "exec": [
+              "pm.test(\"Status code is 200\", function () {",
+              "    pm.response.to.have.status(200);",
+              "});",
+              "",
+              "pm.test(\"Response has report\", function () {",
+              "    var jsonData = pm.response.json();",
+              "    pm.expect(jsonData.success).to.eql(true);",
+              "    pm.expect(jsonData.report).to.exist;",
+              "});",
+              "",
+              "pm.test(\"Report has summary\", function () {",
+              "    var jsonData = pm.response.json();",
+              "    pm.expect(jsonData.report.summary).to.exist;",
+              "    pm.expect(jsonData.report.summary).to.have.property('schemasMatch');",
+              "    pm.expect(jsonData.report.summary).to.have.property('totalDifferences');",
+              "});"
+            ],
+            "type": "text/javascript"
+          }
+        }
+      ],
+      "request": {
+        "method": "POST",
+        "header": [
+          {
+            "key": "Content-Type",
+            "value": "application/json"
+          }
+        ],
+        "body": {
+          "mode": "raw",
+          "raw": "{\n  \"tableName\": \"users\"\n}"
+        },
+        "url": {
+          "raw": "{{baseUrl}}/api/compare",
+          "host": ["{{baseUrl}}"],
+          "path": ["api", "compare"]
+        },
+        "description": "Compare a single table schema between DEV and UAT databases"
+      },
+      "response": [
+        {
+          "name": "Tables Match",
+          "originalRequest": {
+            "method": "POST",
+            "header": [
+              {
+                "key": "Content-Type",
+                "value": "application/json"
+              }
+            ],
+            "body": {
+              "mode": "raw",
+              "raw": "{\n  \"tableName\": \"users\"\n}"
+            },
+            "url": {
+              "raw": "{{baseUrl}}/api/compare",
+              "host": ["{{baseUrl}}"],
+              "path": ["api", "compare"]
+            }
+          },
+          "status": "OK",
+          "code": 200,
+          "_postman_previewlanguage": "json",
+          "header": [
+            {
+              "key": "Content-Type",
+              "value": "application/json"
+            }
+          ],
+          "body": "{\n  \"success\": true,\n  \"report\": {\n    \"tableName\": \"users\",\n    \"timestamp\": \"2026-03-08T10:30:00.000Z\",\n    \"summary\": {\n      \"devExists\": true,\n      \"uatExists\": true,\n      \"schemasMatch\": true,\n      \"totalDifferences\": 0\n    },\n    \"differences\": {\n      \"columns\": [],\n      \"primaryKeys\": [],\n      \"foreignKeys\": [],\n      \"indexes\": [],\n      \"constraints\": []\n    }\n  }\n}"
+        },
+        {
+          "name": "Tables Have Differences",
+          "originalRequest": {
+            "method": "POST",
+            "header": [
+              {
+                "key": "Content-Type",
+                "value": "application/json"
+              }
+            ],
+            "body": {
+              "mode": "raw",
+              "raw": "{\n  \"tableName\": \"users\"\n}"
+            },
+            "url": {
+              "raw": "{{baseUrl}}/api/compare",
+              "host": ["{{baseUrl}}"],
+              "path": ["api", "compare"]
+            }
+          },
+          "status": "OK",
+          "code": 200,
+          "_postman_previewlanguage": "json",
+          "header": [
+            {
+              "key": "Content-Type",
+              "value": "application/json"
+            }
+          ],
+          "body": "{\n  \"success\": true,\n  \"report\": {\n    \"tableName\": \"users\",\n    \"timestamp\": \"2026-03-08T10:30:00.000Z\",\n    \"summary\": {\n      \"devExists\": true,\n      \"uatExists\": true,\n      \"schemasMatch\": false,\n      \"totalDifferences\": 2\n    },\n    \"differences\": {\n      \"columns\": [\n        {\n          \"type\": \"COLUMN_DIFFERENCE\",\n          \"columnName\": \"email\",\n          \"devColumn\": {\n            \"name\": \"email\",\n            \"dataType\": \"character varying\",\n            \"maxLength\": 255\n          },\n          \"uatColumn\": {\n            \"name\": \"email\",\n            \"dataType\": \"character varying\",\n            \"maxLength\": 100\n          },\n          \"differences\": [\n            \"Max length (DEV: 255, UAT: 100)\"\n          ],\n          \"message\": \"Column 'email' has differences: Max length (DEV: 255, UAT: 100)\"\n        }\n      ],\n      \"primaryKeys\": [],\n      \"foreignKeys\": [],\n      \"indexes\": [],\n      \"constraints\": []\n    }\n  }\n}"
+        }
+      ]
+    },
+    {
+      "name": "Compare Multiple Tables",
+      "event": [
+        {
+          "listen": "test",
+          "script": {
+            "exec": [
+              "pm.test(\"Status code is 200\", function () {",
+              "    pm.response.to.have.status(200);",
+              "});",
+              "",
+              "pm.test(\"Response has summary\", function () {",
+              "    var jsonData = pm.response.json();",
+              "    pm.expect(jsonData.success).to.eql(true);",
+              "    pm.expect(jsonData.summary).to.exist;",
+              "});",
+              "",
+              "pm.test(\"All tables were compared\", function () {",
+              "    var jsonData = pm.response.json();",
+              "    pm.expect(jsonData.summary.tablesCompared).to.be.greaterThan(0);",
+              "    pm.expect(jsonData.results).to.be.an('array');",
+              "});"
+            ],
+            "type": "text/javascript"
+          }
+        }
+      ],
+      "request": {
+        "method": "POST",
+        "header": [
+          {
+            "key": "Content-Type",
+            "value": "application/json"
+          }
+        ],
+        "body": {
+          "mode": "raw",
+          "raw": "{\n  \"tableNames\": [\"users\", \"orders\", \"products\", \"customers\"]\n}"
+        },
+        "url": {
+          "raw": "{{baseUrl}}/api/compare/multiple",
+          "host": ["{{baseUrl}}"],
+          "path": ["api", "compare", "multiple"]
+        },
+        "description": "Compare multiple tables at once between DEV and UAT databases"
+      },
+      "response": [
+        {
+          "name": "Multiple Tables Comparison",
+          "originalRequest": {
+            "method": "POST",
+            "header": [
+              {
+                "key": "Content-Type",
+                "value": "application/json"
+              }
+            ],
+            "body": {
+              "mode": "raw",
+              "raw": "{\n  \"tableNames\": [\"users\", \"orders\", \"products\"]\n}"
+            },
+            "url": {
+              "raw": "{{baseUrl}}/api/compare/multiple",
+              "host": ["{{baseUrl}}"],
+              "path": ["api", "compare", "multiple"]
+            }
+          },
+          "status": "OK",
+          "code": 200,
+          "_postman_previewlanguage": "json",
+          "header": [
+            {
+              "key": "Content-Type",
+              "value": "application/json"
+            }
+          ],
+          "body": "{\n  \"success\": true,\n  \"summary\": {\n    \"totalTables\": 3,\n    \"tablesCompared\": 3,\n    \"tablesWithDifferences\": 1,\n    \"totalDifferences\": 5,\n    \"allSchemasMatch\": false,\n    \"timestamp\": \"2026-03-08T10:30:00.000Z\"\n  },\n  \"results\": [\n    {\n      \"tableName\": \"users\",\n      \"success\": true,\n      \"report\": {\n        \"tableName\": \"users\",\n        \"summary\": {\n          \"schemasMatch\": false,\n          \"totalDifferences\": 5\n        }\n      }\n    },\n    {\n      \"tableName\": \"orders\",\n      \"success\": true,\n      \"report\": {\n        \"tableName\": \"orders\",\n        \"summary\": {\n          \"schemasMatch\": true,\n          \"totalDifferences\": 0\n        }\n      }\n    },\n    {\n      \"tableName\": \"products\",\n      \"success\": true,\n      \"report\": {\n        \"tableName\": \"products\",\n        \"summary\": {\n          \"schemasMatch\": true,\n          \"totalDifferences\": 0\n        }\n      }\n    }\n  ]\n}"
+        }
+      ]
+    },
+    {
+      "name": "Get DEV Schema",
+      "event": [
+        {
+          "listen": "test",
+          "script": {
+            "exec": [
+              "pm.test(\"Status code is 200\", function () {",
+              "    pm.response.to.have.status(200);",
+              "});",
+              "",
+              "pm.test(\"Response has schema\", function () {",
+              "    var jsonData = pm.response.json();",
+              "    pm.expect(jsonData.success).to.eql(true);",
+              "    pm.expect(jsonData.schema).to.exist;",
+              "});"
+            ],
+            "type": "text/javascript"
+          }
+        }
+      ],
+      "request": {
+        "method": "GET",
+        "header": [],
+        "url": {
+          "raw": "{{baseUrl}}/api/schema/dev/:tableName",
+          "host": ["{{baseUrl}}"],
+          "path": ["api", "schema", "dev", ":tableName"],
+          "variable": [
+            {
+              "key": "tableName",
+              "value": "users",
+              "description": "Name of the table to get schema for"
+            }
+          ]
+        },
+        "description": "Get schema information for a specific table from DEV database"
+      },
+      "response": []
+    },
+    {
+      "name": "Get UAT Schema",
+      "event": [
+        {
+          "listen": "test",
+          "script": {
+            "exec": [
+              "pm.test(\"Status code is 200\", function () {",
+              "    pm.response.to.have.status(200);",
+              "});",
+              "",
+              "pm.test(\"Response has schema\", function () {",
+              "    var jsonData = pm.response.json();",
+              "    pm.expect(jsonData.success).to.eql(true);",
+              "    pm.expect(jsonData.schema).to.exist;",
+              "});"
+            ],
+            "type": "text/javascript"
+          }
+        }
+      ],
+      "request": {
+        "method": "GET",
+        "header": [],
+        "url": {
+          "raw": "{{baseUrl}}/api/schema/uat/:tableName",
+          "host": ["{{baseUrl}}"],
+          "path": ["api", "schema", "uat", ":tableName"],
+          "variable": [
+            {
+              "key": "tableName",
+              "value": "users",
+              "description": "Name of the table to get schema for"
+            }
+          ]
+        },
+        "description": "Get schema information for a specific table from UAT database"
+      },
+      "response": []
+    }
+  ]
+}

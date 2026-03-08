@@ -1,0 +1,11 @@
+{
+    "tableNames": [
+        "om_bids",
+        "om_bid_loa_master",
+        "om_performance_security",
+        "om_performance_security_verification",
+        "om_bid_agreement",
+        "om_bid_appointment_details"
+    ],
+    "schemaName": "tenant_nhai_v2"
+}
