@@ -19,8 +19,20 @@ function resolveSchemaNames(body = {}) {
 }
 
 async function fetchSchemaSafely(pool, tableName, schemaName, databaseName) {
+  const timeoutMs = Number(process.env.SCHEMA_FETCH_TIMEOUT_MS || 30000);
+
+  const timeoutPromise = new Promise((_, reject) => {
+    setTimeout(() => {
+      reject(new Error(`[${databaseName}] Schema fetch timeout after ${timeoutMs}ms`));
+    }, timeoutMs);
+  });
+
   try {
-    const schema = await schemaService.getTableSchema(pool, tableName, schemaName, databaseName);
+    const schema = await Promise.race([
+      schemaService.getTableSchema(pool, tableName, schemaName, databaseName),
+      timeoutPromise
+    ]);
+
     return { success: true, schema };
   } catch (error) {
     return {

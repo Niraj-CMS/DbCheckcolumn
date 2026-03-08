@@ -43,16 +43,14 @@ class SchemaService {
         };
       }
 
-      // Get all schema information in parallel
-        const queriesStart = Date.now();
-        console.log(`    ├─ Fetching columns, keys, indexes, constraints...`);
-      
-      const [columns, primaryKeys, foreignKeys, indexes, constraints] = await Promise.all([
+      // Fetch columns, primary keys, and foreign keys
+      const queriesStart = Date.now();
+      console.log(`    ├─ Fetching columns, PKs, and FKs...`);
+
+      const [columns, primaryKeys, foreignKeys] = await Promise.all([
         this.getColumns(pool, tableName, safeSchemaName),
         this.getPrimaryKeys(pool, tableName, safeSchemaName),
-        this.getForeignKeys(pool, tableName, safeSchemaName),
-        this.getIndexes(pool, tableName, safeSchemaName),
-        this.getConstraints(pool, tableName, safeSchemaName)
+        this.getForeignKeys(pool, tableName, safeSchemaName)
       ]);
       
   console.log(`    ├─ Schema queries completed: ${Date.now() - queriesStart}ms`);
@@ -66,8 +64,8 @@ class SchemaService {
         columns: columns,
         primaryKeys: primaryKeys,
         foreignKeys: foreignKeys,
-        indexes: indexes,
-        constraints: constraints
+        indexes: [],
+        constraints: []
       };
     } catch (error) {
       throw new Error(`[${databaseName}] Error fetching schema for table '${tableName}': ${error.message}`);
@@ -95,20 +93,24 @@ class SchemaService {
    */
   async getColumns(pool, tableName, schemaName) {
     const query = `
-      SELECT 
-        column_name,
-        data_type,
-        character_maximum_length,
-        numeric_precision,
-        numeric_scale,
-        is_nullable,
-        column_default,
-        ordinal_position,
-        udt_name
-      FROM information_schema.columns
-      WHERE table_schema = $1
-        AND table_name = $2
-      ORDER BY ordinal_position;
+      SELECT
+        att.attname AS column_name,
+        typ.typname AS data_type,
+        att.attnum AS ordinal_position,
+        typ.typname AS udt_name
+      FROM pg_attribute att
+      JOIN pg_class cls
+        ON cls.oid = att.attrelid
+      JOIN pg_namespace nsp
+        ON nsp.oid = cls.relnamespace
+      JOIN pg_type typ
+        ON typ.oid = att.atttypid
+      WHERE nsp.nspname = $1
+        AND cls.relname = $2
+        AND cls.relkind = 'r'
+        AND att.attnum > 0
+        AND NOT att.attisdropped
+      ORDER BY att.attnum;
     `;
     
     const result = await pool.query(query, [schemaName, tableName]);
@@ -116,11 +118,11 @@ class SchemaService {
       name: row.column_name,
       dataType: row.data_type,
       udtName: row.udt_name,
-      maxLength: row.character_maximum_length,
-      numericPrecision: row.numeric_precision,
-      numericScale: row.numeric_scale,
-      isNullable: row.is_nullable === 'YES',
-      defaultValue: row.column_default,
+      maxLength: null,
+      numericPrecision: null,
+      numericScale: null,
+      isNullable: null,
+      defaultValue: null,
       position: row.ordinal_position
     }));
   }
@@ -130,18 +132,24 @@ class SchemaService {
    */
   async getPrimaryKeys(pool, tableName, schemaName) {
     const query = `
-      SELECT 
-        kcu.column_name,
-        kcu.ordinal_position,
-        tc.constraint_name
-      FROM information_schema.table_constraints tc
-      JOIN information_schema.key_column_usage kcu 
-        ON tc.constraint_name = kcu.constraint_name
-        AND tc.table_schema = kcu.table_schema
-      WHERE tc.constraint_type = 'PRIMARY KEY'
-        AND tc.table_schema = $1
-        AND tc.table_name = $2
-      ORDER BY kcu.ordinal_position;
+      SELECT
+        att.attname AS column_name,
+        keycols.ordinality AS ordinal_position,
+        con.conname AS constraint_name
+      FROM pg_constraint con
+      JOIN pg_class tbl
+        ON tbl.oid = con.conrelid
+      JOIN pg_namespace ns
+        ON ns.oid = tbl.relnamespace
+      JOIN unnest(con.conkey) WITH ORDINALITY AS keycols(attnum, ordinality)
+        ON true
+      JOIN pg_attribute att
+        ON att.attrelid = tbl.oid
+        AND att.attnum = keycols.attnum
+      WHERE con.contype = 'p'
+        AND ns.nspname = $1
+        AND tbl.relname = $2
+      ORDER BY keycols.ordinality;
     `;
     
     const result = await pool.query(query, [schemaName, tableName]);
@@ -157,26 +165,46 @@ class SchemaService {
    */
   async getForeignKeys(pool, tableName, schemaName) {
     const query = `
-      SELECT 
-        tc.constraint_name,
-        kcu.column_name,
-        ccu.table_name AS foreign_table_name,
-        ccu.column_name AS foreign_column_name,
-        rc.update_rule,
-        rc.delete_rule
-      FROM information_schema.table_constraints AS tc
-      JOIN information_schema.key_column_usage AS kcu
-        ON tc.constraint_name = kcu.constraint_name
-        AND tc.table_schema = kcu.table_schema
-      JOIN information_schema.constraint_column_usage AS ccu
-        ON ccu.constraint_name = tc.constraint_name
-        AND ccu.table_schema = tc.table_schema
-      JOIN information_schema.referential_constraints AS rc
-        ON rc.constraint_name = tc.constraint_name
-        AND rc.constraint_schema = tc.table_schema
-      WHERE tc.constraint_type = 'FOREIGN KEY'
-        AND tc.table_schema = $1
-        AND tc.table_name = $2;
+      SELECT
+        con.conname AS constraint_name,
+        src_att.attname AS column_name,
+        ref_tbl.relname AS foreign_table_name,
+        ref_att.attname AS foreign_column_name,
+        CASE con.confupdtype
+          WHEN 'a' THEN 'NO ACTION'
+          WHEN 'r' THEN 'RESTRICT'
+          WHEN 'c' THEN 'CASCADE'
+          WHEN 'n' THEN 'SET NULL'
+          WHEN 'd' THEN 'SET DEFAULT'
+          ELSE con.confupdtype::text
+        END AS update_rule,
+        CASE con.confdeltype
+          WHEN 'a' THEN 'NO ACTION'
+          WHEN 'r' THEN 'RESTRICT'
+          WHEN 'c' THEN 'CASCADE'
+          WHEN 'n' THEN 'SET NULL'
+          WHEN 'd' THEN 'SET DEFAULT'
+          ELSE con.confdeltype::text
+        END AS delete_rule
+      FROM pg_constraint con
+      JOIN pg_class src_tbl
+        ON src_tbl.oid = con.conrelid
+      JOIN pg_namespace src_ns
+        ON src_ns.oid = src_tbl.relnamespace
+      JOIN pg_class ref_tbl
+        ON ref_tbl.oid = con.confrelid
+      JOIN unnest(con.conkey, con.confkey) WITH ORDINALITY AS keymap(src_attnum, ref_attnum, ordinality)
+        ON true
+      JOIN pg_attribute src_att
+        ON src_att.attrelid = src_tbl.oid
+        AND src_att.attnum = keymap.src_attnum
+      JOIN pg_attribute ref_att
+        ON ref_att.attrelid = ref_tbl.oid
+        AND ref_att.attnum = keymap.ref_attnum
+      WHERE con.contype = 'f'
+        AND src_ns.nspname = $1
+        AND src_tbl.relname = $2
+      ORDER BY con.conname, keymap.ordinality;
     `;
     
     const result = await pool.query(query, [schemaName, tableName]);
